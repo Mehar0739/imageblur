@@ -29,7 +29,7 @@ button.secondary{background:#30394a}button:disabled{opacity:.4;cursor:not-allowe
 <aside class="panel">
 <h2>Editing tools</h2>
 <div class="group"><label for="upload">1. Image upload karein</label><input id="upload" type="file" accept="image/*"></div>
-<div class="group"><label for="blur">2. Blur intensity</label><div class="range-line"><span>Clear</span><strong id="blurVal">0 px</strong></div><input id="blur" type="range" min="0" max="20" value="0"></div>
+<div class="group"><label for="blur">2. Blur intensity</label><div class="range-line"><span>Clear</span><strong id="blurVal">0 px</strong></div><input id="blur" type="range" min="0" max="40" value="0"></div>
 <div class="group"><label for="words">3. Warning / custom text</label><input id="words" type="text" placeholder="This image may contain explicit content."></div>
 <div class="group"><label>Google SafeSearch look</label><button id="googleStyle" type="button" class="google-btn"><span class="gmark">G</span> Apply Google style</button></div>
 <div class="group"><label for="textColor">Text colour</label><input id="textColor" type="color" value="#ffffff"></div>
@@ -126,7 +126,7 @@ $('googleStyle').onclick=()=>{
  googleMode=!googleMode;eyeOn=false;
  if(googleMode){
   $('words').value='This image may contain explicit content.';
-  $('blur').value=20;
+  $('blur').value=40;
   applyBlur();
   $('googleStyle').textContent='✓ Google style applied';
  }else{
