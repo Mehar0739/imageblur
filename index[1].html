@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ur">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Blur & Text Editor</title>
+<style>
+:root{color-scheme:dark;--bg:#10131b;--panel:#191f2b;--line:#30394a;--accent:#8b7cff;--text:#f4f5fb;--muted:#aab2c3}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:linear-gradient(135deg,#111522,#17132b);color:var(--text);min-height:100vh;padding:28px}
+main{max-width:1100px;margin:auto}.top{text-align:center;margin-bottom:24px}.top h1{margin:0 0 8px;font-size:clamp(25px,4vw,38px)}.top p{margin:0;color:var(--muted)}
+.layout{display:grid;grid-template-columns:300px 1fr;gap:18px;align-items:start}.panel,.stage{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 16px 40px #0003}
+h2{font-size:16px;margin:0 0 14px}.group{margin:0 0 18px}.group label{display:block;font-size:13px;color:var(--muted);margin-bottom:7px}
+input[type=file],input[type=text],input[type=color],select{width:100%;background:#101521;border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--text)}
+input[type=range]{width:100%;accent-color:var(--accent)}input[type=color]{height:42px;padding:4px}
+button{border:0;border-radius:10px;padding:11px 14px;background:var(--accent);color:white;font-weight:650;cursor:pointer}
+.google-btn{width:100%;background:#fff;color:#3c4043;border:1px solid #dadce0;border-radius:24px;font:500 14px Arial,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 1px 2px #0001}
+.gmark{font-weight:800;font-size:20px;background:conic-gradient(from -45deg,#4285f4 0 25%,#34a853 25% 50%,#fbbc05 50% 75%,#ea4335 75%);color:transparent;background-clip:text}
+button.secondary{background:#30394a}button:disabled{opacity:.4;cursor:not-allowed}
+.buttons{display:flex;gap:8px;flex-wrap:wrap}.buttons button{flex:1}.stage{min-height:480px;display:flex;flex-direction:column;gap:12px}.canvas-wrap{flex:1;min-height:390px;display:flex;align-items:center;justify-content:center;background:#0d1119;border:1px dashed #3a4355;border-radius:13px;overflow:hidden;padding:12px}
+#artboard{position:relative;display:inline-block;max-width:100%;line-height:0}#photo{display:block;max-width:100%;max-height:68vh;object-fit:contain;filter:blur(0px)}#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hint{font-size:12px;color:var(--muted);text-align:center}.range-line{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+@media(max-width:760px){body{padding:14px}.layout{grid-template-columns:1fr}.stage{min-height:390px}.canvas-wrap{min-height:300px}#photo{max-height:55vh}}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><h1>Image Blur & Text Editor</h1><p>Image upload karein, blur lagayein, text likhein aur crossed-eye sign add karein.</p></header>
+<div class="layout">
+<aside class="panel">
+<h2>Editing tools</h2>
+<div class="group"><label for="upload">1. Image upload karein</label><input id="upload" type="file" accept="image/*"></div>
+<div class="group"><label for="blur">2. Blur intensity</label><div class="range-line"><span>Clear</span><strong id="blurVal">0 px</strong></div><input id="blur" type="range" min="0" max="20" value="0"></div>
+<div class="group"><label for="words">3. Warning / custom text</label><input id="words" type="text" placeholder="This image may contain explicit content."></div>
+<div class="group"><label>Google SafeSearch look</label><button id="googleStyle" type="button" class="google-btn"><span class="gmark">G</span> Apply Google style</button></div>
+<div class="group"><label for="textColor">Text colour</label><input id="textColor" type="color" value="#ffffff"></div>
+<div class="group"><label for="textSize">Text size</label><input id="textSize" type="range" min="14" max="72" value="34"></div>
+<div class="group"><label for="position">Text position</label><select id="position"><option value="center">Center</option><option value="top">Top</option><option value="bottom">Bottom</option></select></div>
+<div class="group"><label>4. Crossed-eye sign</label><div class="buttons"><button id="eye" class="secondary" type="button">＋ Add crossed-eye</button><button id="removeEye" class="secondary" type="button">Remove sign</button></div></div>
+<div class="buttons"><button id="download" type="button" disabled>Download image</button><button id="reset" class="secondary" type="button">Reset</button></div>
+</aside>
+<section class="stage">
+<h2>Live preview</h2>
+<div class="canvas-wrap"><div id="artboard"><img id="photo" alt="Your uploaded image"><canvas id="overlay"></canvas></div></div>
+<div class="hint">Note: Text aur sign preview mein image ke upar nazar aayenge. Download par sab merge ho jayega.</div>
+</section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const photo=$('photo'), canvas=$('overlay'), ctx=canvas.getContext('2d');
+let eyeOn=false, loaded=false, objectUrl=null, googleMode=false;
+
+// Refined Material-style visibility-off icon.
+function drawEyeOff(target,cx,cy,r,lineWidth){
+ target.save();
+ target.strokeStyle='#fff'; target.fillStyle='#fff';
+ target.lineWidth=lineWidth; target.lineCap='round'; target.lineJoin='round';
+ target.beginPath();
+ target.moveTo(cx-r*1.35,cy);
+ target.quadraticCurveTo(cx,cy-r*.98,cx+r*1.35,cy);
+ target.quadraticCurveTo(cx,cy+r*.98,cx-r*1.35,cy);
+ target.stroke();
+ target.beginPath(); target.arc(cx,cy,r*.28,0,Math.PI*2); target.fill();
+ // Dark under-stroke keeps the slash crisp over the white pupil.
+ target.strokeStyle='#202124'; target.lineWidth=lineWidth*2.8;
+ target.beginPath(); target.moveTo(cx-r*1.02,cy-r*.9); target.lineTo(cx+r*1.02,cy+r*.9); target.stroke();
+ target.strokeStyle='#fff'; target.lineWidth=lineWidth;
+ target.beginPath(); target.moveTo(cx-r*1.02,cy-r*.9); target.lineTo(cx+r*1.02,cy+r*.9); target.stroke();
+ target.restore();
+}
+function fitCanvas(){
+ if(!loaded)return;
+ const r=photo.getBoundingClientRect();
+ canvas.width=Math.max(1,Math.round(r.width*devicePixelRatio));
+ canvas.height=Math.max(1,Math.round(r.height*devicePixelRatio));
+ canvas.style.width=r.width+'px';canvas.style.height=r.height+'px';
+ drawOverlay();
+}
+function drawOverlay(){
+ if(!loaded)return;
+ const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
+ const scale=devicePixelRatio, text=$('words').value.trim(), size=+$('textSize').value*scale;
+ if(googleMode){
+  ctx.save();
+  ctx.fillStyle='rgba(32,33,36,.54)';ctx.fillRect(0,0,w,h);
+  const iconR=Math.min(w,h)*.065, cx=w/2, cy=h*.39;
+  drawEyeOff(ctx,cx,cy,iconR,Math.max(3,iconR*.11));
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#fff';ctx.font=`500 ${Math.max(16,Math.min(w,h)*.035)}px Arial,sans-serif`;
+  ctx.fillText(text || 'This image may contain explicit content.',cx,h*.58);
+  ctx.font=`400 ${Math.max(12,Math.min(w,h)*.025)}px Arial,sans-serif`;
+  ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillText('SafeSearch blurring is on',cx,h*.65);
+  const bw=Math.min(w*.45,240*scale),bh=Math.max(34*scale,Math.min(h*.09,48*scale)), bx=(w-bw)/2,by=h*.72;
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(bx,by,bw,bh,bh/2);ctx.fill();
+  ctx.fillStyle='#202124';ctx.font=`500 ${Math.max(13,Math.min(w,h)*.027)}px Arial,sans-serif`;
+  ctx.fillText('View image',cx,by+bh/2);
+  ctx.restore();return;
+ }
+ if(text){
+  ctx.save();ctx.font=`700 ${size}px system-ui, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+  const y=$('position').value==='top'?h*.14:$('position').value==='bottom'?h*.86:h*.5;
+  ctx.lineWidth=Math.max(3,size*.12);ctx.strokeStyle='rgba(0,0,0,.65)';ctx.strokeText(text,w/2,y);
+  ctx.fillStyle=$('textColor').value;ctx.fillText(text,w/2,y);ctx.restore();
+ }
+ if(eyeOn){
+  const cx=w*.5,cy=h*.5,r=Math.min(w,h)*.105;
+  drawEyeOff(ctx,cx,cy,r,Math.max(5,r*.13));
+ }
+}
+$('upload').addEventListener('change',e=>{
+ const file=e.target.files[0];if(!file)return;
+ if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(file);
+ photo.onload=()=>{loaded=true;$('download').disabled=false;requestAnimationFrame(fitCanvas)};
+ photo.src=objectUrl;
+});
+function applyBlur(){
+ const amount = Number($('blur').value) || 0;
+ $('blurVal').textContent = amount + ' px';
+ // Apply blur directly to the source image in both normal and Google-style modes.
+ photo.style.filter = amount > 0 ? `blur(${amount}px)` : 'none';
+}
+$('blur').addEventListener('input', applyBlur);
+$('blur').addEventListener('change', applyBlur);
+['words','textColor','textSize','position'].forEach(id=>$(id).addEventListener('input',drawOverlay));
+$('googleStyle').onclick=()=>{
+ googleMode=!googleMode;eyeOn=false;
+ if(googleMode){
+  $('words').value='This image may contain explicit content.';
+  $('blur').value=12;
+  applyBlur();
+  $('googleStyle').textContent='✓ Google style applied';
+ }else{
+  $('googleStyle').textContent='Apply Google style';
+ }
+ drawOverlay();
+};
+$('eye').onclick=()=>{googleMode=false;$('googleStyle').textContent='Apply Google style';eyeOn=true;drawOverlay()};
+$('removeEye').onclick=()=>{eyeOn=false;googleMode=false;$('googleStyle').textContent='Apply Google style';drawOverlay()};
+$('reset').onclick=()=>{
+ googleMode=false;$('googleStyle').textContent='Apply Google style';
+ $('blur').value=0;applyBlur();
+ $('words').value='';$('textSize').value=34;$('position').value='center';
+ eyeOn=false;drawOverlay();
+};
+$('download').onclick=()=>{
+ if(!loaded)return;
+ // Export at the exact original pixel dimensions: no resize and no crop.
+ const out=document.createElement('canvas');out.width=photo.naturalWidth;out.height=photo.naturalHeight;
+ const c=out.getContext('2d'),w=out.width,h=out.height;
+ const blur=+$('blur').value;
+ c.save();c.filter=`blur(${blur}px)`;
+ // Draw the source at native size; a slight expanded edge avoids clipped blur at the boundary.
+ c.drawImage(photo,0,0,w,h);c.restore();
+ const oc=out.getContext('2d');
+ if(googleMode){
+  oc.fillStyle='rgba(32,33,36,.54)';oc.fillRect(0,0,w,h);
+  const rr=Math.min(w,h)*.065,cx=w/2,cy=h*.39;
+  drawEyeOff(oc,cx,cy,rr,Math.max(3,rr*.11));
+  oc.textAlign='center';oc.textBaseline='middle';oc.fillStyle='#fff';
+  oc.font=`500 ${Math.max(16,Math.min(w,h)*.035)}px Arial,sans-serif`;
+  oc.fillText($('words').value.trim()||'This image may contain explicit content.',cx,h*.58);
+  oc.font=`400 ${Math.max(12,Math.min(w,h)*.025)}px Arial,sans-serif`;oc.fillStyle='rgba(255,255,255,.9)';
+  oc.fillText('SafeSearch blurring is on',cx,h*.65);
+  const bw=Math.min(w*.45,240),bh=Math.max(34,Math.min(h*.09,48)),bx=(w-bw)/2,by=h*.72;
+  oc.fillStyle='#fff';oc.beginPath();oc.roundRect(bx,by,bw,bh,bh/2);oc.fill();
+  oc.fillStyle='#202124';oc.font=`500 ${Math.max(13,Math.min(w,h)*.027)}px Arial,sans-serif`;oc.fillText('View image',cx,by+bh/2);
+ }else{
+  const text=$('words').value.trim(),size=+$('textSize').value;
+  if(text){oc.save();oc.font=`700 ${size}px system-ui,sans-serif`;oc.textAlign='center';oc.textBaseline='middle';const y=$('position').value==='top'?h*.14:$('position').value==='bottom'?h*.86:h*.5;oc.lineWidth=Math.max(3,size*.12);oc.strokeStyle='rgba(0,0,0,.65)';oc.strokeText(text,w/2,y);oc.fillStyle=$('textColor').value;oc.fillText(text,w/2,y);oc.restore()}
+  if(eyeOn){const r=Math.min(w,h)*.105;drawEyeOff(oc,w/2,h/2,r,Math.max(5,r*.13))}
+ }
+ const a=document.createElement('a');a.download='edited-image.png';a.href=out.toDataURL('image/png');a.click();
+};
+window.addEventListener('resize',()=>requestAnimationFrame(fitCanvas));
+</script>
+</body>
+</html>
